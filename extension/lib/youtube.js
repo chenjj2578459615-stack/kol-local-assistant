@@ -24,6 +24,54 @@
     return [user.youtube_channel_id,user.youTubeChannelId,user.youtubeChannelId,user.youtube_id,user.youtube_url,user.youtubeUrl].map(normalize).find(Boolean) || '';
   }
   const text = value => typeof value === 'string' ? value : value?.simpleText || value?.content || value?.runs?.map(run => run.text).join('') || '';
+  function metricCount(value) {
+    const raw=text(value).normalize('NFKC').replaceAll('萬','万').replaceAll('億','亿').trim();
+    const match=raw.match(/(?:^|[^\d])(\d[\d.,\s]*)(?:\s*)(K|M|B|万|亿|thousand|million|billion)?(?=$|[^\w])/i);
+    if(!match)return null;
+    const unit=(match[2]||'').toLocaleLowerCase(),compact=!!unit;
+    let digits=match[1].replace(/\s/g,'');
+    if(compact){
+      if(digits.includes(',')&&/,$/.test(digits))digits=digits.replaceAll(',','.');
+      else if(digits.includes(',')&&/,\d{1,2}$/.test(digits))digits=digits.replace(/,(?=\d{1,2}$)/,'.').replaceAll(',','');
+      else digits=digits.replaceAll(',','');
+    }else digits=digits.replace(/[,.]/g,'');
+    const multiplier=({k:1e3,m:1e6,b:1e9,万:1e4,亿:1e8,thousand:1e3,million:1e6,billion:1e9})[unit]||1;
+    const result=Number(digits)*multiplier;
+    return Number.isFinite(result)&&result>=0?Math.round(result):null;
+  }
+  function videoEngagement(data) {
+    const watch=data?.contents?.twoColumnWatchNextResults;
+    if(!watch)return {likes:null,comments:null};
+    function collect(root,predicate,depth=0,result=[]){
+      if(!root||typeof root!=='object'||depth>24)return;
+      if(predicate(root))result.push(root);
+      for(const value of Object.values(root))if(value&&typeof value==='object')collect(value,predicate,depth+1,result);
+      return result;
+    }
+    const primary=collect(watch.results?.results?.contents||[],node=>node.videoPrimaryInfoRenderer);
+    let likes=null;
+    for(const item of primary){
+      const segments=collect(item.videoPrimaryInfoRenderer.videoActions||{},node=>node.segmentedLikeDislikeButtonRenderer).map(node=>node.segmentedLikeDislikeButtonRenderer);
+      for(const segment of segments){
+        const button=collect(segment.likeButton||{},node=>node.toggleButtonRenderer)[0]?.toggleButtonRenderer;
+        const candidates=[button?.defaultText?.accessibility?.accessibilityData?.label,button?.defaultText?.accessibilityData?.label,button?.defaultText?.simpleText,button?.defaultText?.runs?.map(run=>run.text).join('')];
+        likes=candidates.map(metricCount).find(value=>value!==null)??null;
+        if(likes!==null)break;
+      }
+      if(likes!==null)break;
+    }
+    const commentSources=[
+      ...collect(data?.engagementPanels||watch.engagementPanels||[],node=>node.engagementPanelTitleHeaderRenderer).map(node=>node.engagementPanelTitleHeaderRenderer),
+      ...collect(watch.results?.results?.contents||[],node=>node.commentsEntryPointHeaderRenderer).map(node=>node.commentsEntryPointHeaderRenderer)
+    ];
+    let comments=null;
+    for(const source of commentSources){
+      const candidates=[source.contextualInfo,source.commentCount,source.title,source.accessibility];
+      comments=candidates.map(metricCount).find(value=>value!==null)??null;
+      if(comments!==null)break;
+    }
+    return {likes,comments};
+  }
   function subscribers(value, labelled = true) {
     const raw = text(value).normalize('NFKC').replaceAll('萬','万').replaceAll('億','亿');
     if (/^no subscribers$/i.test(raw.trim())) return {subscribers:0,approximate:false,display:raw};
@@ -71,5 +119,5 @@
     }
     return null;
   }
-  globalThis.KOLYouTube = {normalize,same,linked,subscribers,extract,initialData};
+  globalThis.KOLYouTube = {normalize,same,linked,subscribers,extract,initialData,metricCount,videoEngagement};
 })();

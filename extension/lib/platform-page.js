@@ -1,7 +1,7 @@
 // Runs in the authorized platform page. Uses that page's ordinary requests;
 // never exports cookies, bypasses verification, signs requests or searches names.
 (() => {
-  const VERSION=4;
+  const VERSION=5;
   if(globalThis.KOLMultiReader?.version===VERSION)return;
   const yt=globalThis.KOLYouTube;
   const text=v=>typeof v==='string'?v:v?.simpleText||v?.content||v?.runs?.map(r=>r.text).join('')||'';
@@ -99,9 +99,10 @@
     const timestamp=date?Date.parse(date):NaN;
     const description=String(v.shortDescription||entry.title||'');
     const thumbnailUrl=v.thumbnail?.thumbnails?.at(-1)?.url||`https://i.ytimg.com/vi/${entry.id}/hqdefault.jpg`;
-    // YouTube does not publish a per-video share count. Do not use likes or
-    // comment counts as substitutes for the required three-part interaction sum.
-    return {id:entry.id,handle:job.handle,url:entry.url,description,hashtags:[...description.matchAll(/#([\p{L}\p{N}_]+)/gu)].map(m=>m[1]),thumbnailUrl,createdAt:Number.isFinite(timestamp)?timestamp:null,datePrecision:/T\d/.test(date||'')?'time':'day',views:count(v.viewCount),likes:null,comments:null,shares:null,approxViews:false,pinned:false,kind:entry.kind,source:'native',observedAt:Date.now()};
+    const {likes,comments:publicComments}=yt.videoEngagement(yt.initialData(doc)),comments=v.isCommentsDisabled?0:publicComments;
+    // YouTube does not publish a per-video share count; its rate uses the
+    // public likes and comments only, as defined for this platform.
+    return {id:entry.id,handle:job.handle,url:entry.url,description,hashtags:[...description.matchAll(/#([\p{L}\p{N}_]+)/gu)].map(m=>m[1]),thumbnailUrl,createdAt:Number.isFinite(timestamp)?timestamp:null,datePrecision:/T\d/.test(date||'')?'time':'day',views:count(v.viewCount),likes,comments,shares:null,approxViews:false,pinned:false,kind:entry.kind,source:'native',observedAt:Date.now()};
   }
   async function mapConcurrent(items,fn,concurrency=3){
     const out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(items.length,concurrency)},async()=>{while(i<items.length){const n=i++;out[n]=await fn(items[n]);}}));return out;

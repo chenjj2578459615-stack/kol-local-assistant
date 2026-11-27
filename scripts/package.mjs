@@ -19,6 +19,10 @@ await cp(path.join(root,'extension/icons'),path.join(ext,'icons'),{recursive:tru
 manifest.key=(await readFile(path.join(root,'desktop/extension-key.txt'),'utf8')).trim();
 manifest.background.service_worker=`${runtime}/background.js`;
 manifest.options_ui.page=`${runtime}/app.html`;
+// Old native updaters install the entire versioned runtime. Keep icons there
+// too, so icon changes and newly added sizes work through in-extension updates.
+for(const [size,file]of Object.entries(manifest.icons||{}))manifest.icons[size]=`${runtime}/${file}`;
+for(const [size,file]of Object.entries(manifest.action?.default_icon||{}))manifest.action.default_icon[size]=`${runtime}/${file}`;
 await writeFile(path.join(ext,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 await writeFile(path.join(ext,'release.json'),JSON.stringify({version,ready:true})+'\n');
 const hashes={};

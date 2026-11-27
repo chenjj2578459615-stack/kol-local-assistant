@@ -6,7 +6,7 @@ import {attachColumnAutoScroll} from './lib/column-drag.js';
 import {validateAIConfig,IMAGE_ORIGINS} from './lib/ai.js';
 const $=id=>document.getElementById(id);
 const STORE='kolStateV1';
-let state,entries=[],pasteEntries=[],columnDraft=[],editingId=null,editOriginal={},draftTimer,toastTimer,dragged=null;
+let state,entries=[],pasteEntries=[],columnDraft=[],editingId=null,editOriginal={},draftTimer,toastTimer,dragged=null,engagementTooltipCleanup=null,tableHeadSignature='';
 let historyView=null,currentPage='input',historyLoadId=0,statusRowId=null,brandRowId=null;
 let columnDragSession=null;
 let historyPlatform='tiktok';
@@ -23,6 +23,17 @@ const connectionNames={not_granted:'未授权',need_page:'待打开平台',waiti
 const connectionBusy={},connectionErrors={};let autoCheckTimer,lastAutoCheck=0;
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
+function attachFieldTooltip(trigger,message,id){
+  const tooltip=node('div',message,'field-help-popover');tooltip.id=id;tooltip.setAttribute('role','tooltip');tooltip.hidden=true;document.body.append(tooltip);trigger.setAttribute('aria-describedby',id);
+  const show=()=>{tooltip.hidden=false;const rect=trigger.getBoundingClientRect(),width=tooltip.getBoundingClientRect().width,height=tooltip.getBoundingClientRect().height;tooltip.style.left=`${Math.max(12,Math.min(innerWidth-width-12,rect.left+rect.width/2-width/2))}px`;tooltip.style.top=`${rect.bottom+height+12<=innerHeight?rect.bottom+8:Math.max(12,rect.top-height-8)}px`;};
+  let hideTimer;
+  const hide=()=>{clearTimeout(hideTimer);tooltip.hidden=true;};
+  const delayHide=()=>{clearTimeout(hideTimer);hideTimer=setTimeout(()=>{if(!trigger.matches(':focus'))hide();},180);};
+  const escape=event=>{if(event.key==='Escape')hide();};
+  trigger.addEventListener('mouseenter',show);trigger.addEventListener('mouseleave',delayHide);trigger.addEventListener('focus',show);trigger.addEventListener('blur',hide);tooltip.addEventListener('mouseenter',()=>clearTimeout(hideTimer));tooltip.addEventListener('mouseleave',hide);
+  document.addEventListener('scroll',hide,true);document.addEventListener('keydown',escape);window.addEventListener('resize',hide);
+  engagementTooltipCleanup=()=>{hide();tooltip.remove();trigger.removeEventListener('mouseenter',show);trigger.removeEventListener('mouseleave',delayHide);trigger.removeEventListener('focus',show);trigger.removeEventListener('blur',hide);document.removeEventListener('scroll',hide,true);document.removeEventListener('keydown',escape);window.removeEventListener('resize',hide);};
+}
 async function send(type,extra={}){let timer;const reply=await Promise.race([chrome.runtime.sendMessage({type,...extra}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('插件响应超时。请刷新平台页面后重试；若仍无响应，请在扩展管理页重新加载插件。')),28000);})]).finally(()=>clearTimeout(timer));if(!reply?.ok)throw new Error(reply?.error||'插件暂时无法响应，请到扩展管理页重新加载。');state=reply.data;render();return state;}
 function action(button,fn){button.addEventListener('click',async()=>{button.disabled=true;try{await fn();}catch(e){toast(e.message);}finally{button.disabled=false;if(state)render();}});}
 function showPage(page){
@@ -203,9 +214,23 @@ function renderStatus(){
   const fragment=document.createDocumentFragment();for(const [label,value] of facts)fragment.append(node('dt',label),node('dd',value));$('status-facts').replaceChildren(fragment);
 }
 function renderTable(){
-  const shown=resultState(),columns=outputColumns(shown),head=node('tr');
-  for(const c of columns){const th=node('th',c.label);if(c.key==='engagementRateMax')th.title='（点赞数＋评论数＋转发数）÷播放量 × 100%，取当前统计范围内单条最大值';head.append(th);}
+  const shown=resultState(),columns=outputColumns(shown),signature=JSON.stringify([displayedPlatform(),columns.map(c=>[c.key,c.label])]);
+  if(signature!==tableHeadSignature){
+    engagementTooltipCleanup?.();engagementTooltipCleanup=null;
+    const head=node('tr');
+  for(const c of columns){
+    const th=node('th');
+    if(c.key==='engagementRateMax'){
+      const platform=displayedPlatform(),formula=platform==='youtube'?'（点赞数＋评论数）÷播放量 × 100%':'（点赞数＋评论数＋转发数）÷播放量 × 100%';
+      const message=`${formula}；按当前统计范围逐条计算后，取单条最大值。${platform==='youtube'?'YouTube 不公开单条视频转发数，因此只使用点赞数和评论数。':''}`;
+      const label=node('span',c.label),help=node('span',undefined,'field-help'),trigger=node('button','?','field-help-trigger');
+      const tooltipId=`engagement-help-${platform}`;trigger.type='button';trigger.setAttribute('aria-label','互动率计算说明');help.append(trigger);th.append(label,help);attachFieldTooltip(trigger,message,tooltipId);
+    }else th.textContent=c.label;
+    head.append(th);
+  }
   head.append(node('th','品牌关键词','meta-col brand-meta'),node('th','读取状态','meta-col read-meta'));$('table-head').replaceChildren(head);
+    tableHeadSignature=signature;
+  }
   const fragment=document.createDocumentFragment();
   for(const row of shown.rows){
     const tr=node('tr');tr.dataset.rowId=row.id;tr.classList.toggle('row-reading',row.status==='running');tr.tabIndex=0;tr.setAttribute('aria-label',`查看 @${row.handle} 的资料`);

@@ -29,8 +29,17 @@ await f.ctx.route('https://www.youtube.com/**',async r=>{
  if(url.pathname==='/watch'){
   const v=all.find(v=>v.id===url.searchParams.get('v'));assert.ok(v);
   const timestamp=new Date(now-v.days*day).toISOString();
+  const [likes,comments]=v.id.endsWith('0000000001')?(v.kind==='videos'?[20,5]:[60,30]):[10,2];
   const player={videoDetails:{videoId:v.id,channelId:channel,viewCount:String(v.views),shortDescription:v.title},microformat:{playerMicroformatRenderer:{publishDate:timestamp}}};
-  await r.fulfill({contentType:'text/html',body:`<meta itemprop="datePublished" content="${timestamp}"><script>var ytInitialPlayerResponse=${JSON.stringify(player)};</script>`});return;
+  const initial={
+   contents:{twoColumnWatchNextResults:{results:{results:{contents:[
+    {videoPrimaryInfoRenderer:{videoActions:{menuRenderer:{topLevelButtons:[
+     {segmentedLikeDislikeButtonRenderer:{likeButton:{toggleButtonRenderer:{defaultText:{simpleText:`${likes} likes`}}}}}
+    ]}}}}
+   ]}}}},
+   engagementPanels:[{engagementPanelSectionListRenderer:{header:{engagementPanelTitleHeaderRenderer:{contextualInfo:{simpleText:`${comments} comments`}}}}}]
+  };
+  await r.fulfill({contentType:'text/html',body:`<meta itemprop="datePublished" content="${timestamp}"><script>var ytInitialPlayerResponse=${JSON.stringify(player)};</script><script>var ytInitialData=${JSON.stringify(initial)};</script>`});return;
  }
  if(url.pathname.startsWith('/@wrong/')){await r.fulfill({contentType:'text/html',body:channelHTML('another',url.pathname.endsWith('/shorts')?'shorts':'videos')});return;}
  const handle=url.pathname.match(/@([\w.]+)/)?.[1]||'home';
@@ -81,13 +90,17 @@ try{
  await f.app.locator('#open-table-import').click();await f.app.locator('#batch').fill('https://www.youtube.com/@creator\nhttps://www.youtube.com/@wrong');await f.app.locator('#confirm-import').click();
  await f.app.locator('#start').click();let s=await f.wait(s=>s.run.status==='finished',35000);
  assert.equal(s.rows[0].status,'complete');assert.equal(s.rows[0].result.average,200);assert.equal(s.rows[0].preview.count,2);
+ assert.equal(s.rows[0].result.engagementRateMax,.3);assert.equal(s.rows[0].videos.find(v=>v.id===shorts[0].id).shares,null);
  assert.equal(s.rows[1].status,'partial');assert.match(s.rows[1].note,/不一致/);assert.equal(s.rows[1].result.average,'');
  assert.equal(requests.some(u=>u.includes('/youtubei/')),false);
  const firstId=s.rows[0].id,batchId=s.batch.id;
  await f.wait(s=>s.rows[0].tiktokFollowers===184900&&s.rows[0].instagramFollowers===12000);
  assert.equal(s.rows[0].tiktok,'https://www.tiktok.com/@linked');
  assert.equal((await f.send('GET')).rows[0].result.instagramUrl,'https://www.instagram.com/linked/');
- results.push('YouTube combines videos + Shorts: exact 30-day mean 200 from two samples; both lanes prove range, no extra pagination without brand keywords. Wrong-channel data is rejected; explicit TikTok/Instagram links enrich separately.');
+ const engagementHelp=f.app.locator('.field-help-trigger');assert.equal(await engagementHelp.count(),1);await engagementHelp.hover();assert.match(await f.app.locator('.field-help-popover').innerText(),/点赞数＋评论数/);assert.match(await f.app.locator('.field-help-popover').innerText(),/YouTube 不公开单条视频转发数/);
+ assert.equal(await engagementHelp.getAttribute('aria-describedby'),await f.app.locator('.field-help-popover').getAttribute('id'));
+ await f.app.locator('#toast').waitFor({state:'hidden',timeout:6000});await f.app.mouse.move(20,700);await engagementHelp.hover();await f.app.waitForFunction(()=>{const node=document.querySelector('[role="tooltip"]');return node&&!node.hidden;});await f.app.screenshot({path:path.join(f.out,'YouTube-互动率说明气泡.png')});
+ results.push('YouTube combines videos + Shorts: exact 30-day mean 200 and MAX engagement 30% from public likes + comments; share count stays unavailable. Both lanes prove range, no extra pagination without brand keywords. Wrong-channel data is rejected; explicit TikTok/Instagram links enrich separately.');
  assert.equal(ytHome.url(),'https://www.youtube.com/');assert.equal(igHome.url(),'https://www.instagram.com/');assert.equal(tkHome.url(),'https://www.tiktok.com/');
  await f.app.screenshot({path:path.join(f.out,'02-YouTube批次结果.png')});
  await f.app.locator('#columns-open').click();

@@ -121,9 +121,9 @@ export function statistics(videos, setting, now = Date.now()) {
   const mid = Math.floor(values.length/2);
   return {average: Math.round(values.reduce((a,b)=>a+b,0)/values.length), median: values.length%2 ? values[mid] : (values[mid-1]+values[mid])/2, count:samples.length, missing, unknownDates};
 }
-export function engagementRate(video){
+export function engagementRate(video,platform='tiktok'){
   if(video.approxViews||!Number.isFinite(video.views)||video.views<=0)return null;
-  const values=[video.likes,video.comments,video.shares];
+  const values=platform==='youtube'?[video.likes,video.comments]:[video.likes,video.comments,video.shares];
   if(values.some(v=>!Number.isFinite(v)||v<0)||video.approxInteractions)return null;
   const rate=values.reduce((sum,v)=>sum+v,0)/video.views;
   return Number.isFinite(rate)?rate:null;
@@ -131,17 +131,19 @@ export function engagementRate(video){
 export function engagementAudit(row,config,now=Date.now()){
   const end=row.capturedAt||now,{samples}=sampleSelection(row.videos||[],config,end);
   const stats=statistics(row.videos||[],config,end),rangeComplete=statsComplete(row,config,end)&&!stats.unknownDates;
+  const platform=row.platform||sourcePlatform(config),requiredMetrics=platform==='youtube'?['likes','comments']:['likes','comments','shares'];
   const zeroViewCount=samples.filter(v=>v.views===0&&!v.approxViews).length,missingMetrics=new Set();let missingCount=0,winner=null;
   for(const v of samples){
     if(v.views===0&&!v.approxViews)continue;
-    const rate=engagementRate(v);
-    if(rate===null){missingCount++;for(const key of ['likes','comments','shares'])if(!Number.isFinite(v[key])||v[key]<0)missingMetrics.add(key);continue;}
+    const rate=engagementRate(v,platform);
+    if(rate===null){missingCount++;for(const key of requiredMetrics)if(!Number.isFinite(v[key])||v[key]<0)missingMetrics.add(key);continue;}
     if(!winner||rate>winner.rate)winner={id:v.id,url:v.url,rate,likes:v.likes,comments:v.comments,shares:v.shares,views:v.views};
   }
   const complete=rangeComplete&&missingCount===0,maximum=complete?winner?.rate??null:null;
   const labels={likes:'点赞数',comments:'评论数',shares:'转发数'};
-  const note=!rangeComplete?'统计范围尚未确认，互动率暂不计算。':!samples.length?'统计范围内没有作品。':missingCount?`有 ${missingCount} 条作品缺少精确${missingMetrics.size?[...missingMetrics].map(k=>labels[k]).join('、'):'播放量或互动数'}，无法确认最大互动率。${row.platform==='youtube'?'YouTube 不公开单条视频转发数。':''}`:!winner?'范围内作品播放量均为 0，无法计算互动率。':`${statsLabel(config)}，${samples.length-zeroViewCount} 条有效样本，取单条互动率最大值${zeroViewCount?`；排除 ${zeroViewCount} 条零播放作品`:''}。`;
-  return {formula:'（点赞数＋评论数＋转发数）÷视频播放量 × 100%，取统计范围内单条视频最大值',maximum,winner:complete?winner:null,count:samples.length,validCount:samples.length-zeroViewCount-missingCount,missingCount,missingMetrics:[...missingMetrics],zeroViewCount,rangeComplete,complete,note};
+  const formula=platform==='youtube'?'（点赞数＋评论数）÷视频播放量 × 100%，取统计范围内单条视频最大值':'（点赞数＋评论数＋转发数）÷视频播放量 × 100%，取统计范围内单条视频最大值';
+  const note=!rangeComplete?'统计范围尚未确认，互动率暂不计算。':!samples.length?'统计范围内没有作品。':missingCount?`有 ${missingCount} 条作品缺少精确${missingMetrics.size?[...missingMetrics].map(k=>labels[k]).join('、'):'播放量或互动数'}，无法确认最大互动率。`:!winner?'范围内作品播放量均为 0，无法计算互动率。':`${statsLabel(config)}，${samples.length-zeroViewCount} 条有效样本，取单条互动率最大值${zeroViewCount?`；排除 ${zeroViewCount} 条零播放作品`:''}。`;
+  return {formula,maximum,winner:complete?winner:null,count:samples.length,validCount:samples.length-zeroViewCount-missingCount,missingCount,missingMetrics:[...missingMetrics],zeroViewCount,rangeComplete,complete,note};
 }
 export function statisticsAudit(row,config,now=Date.now()){
   const end=row.capturedAt||now,byCount=config.statsMode==='videos';
@@ -152,7 +154,7 @@ export function statisticsAudit(row,config,now=Date.now()){
     const inRange=selected.has(v.id);
     const exact=Number.isFinite(v.views)&&v.views>=0&&!v.approxViews;
     const reason=v.statEligible===false?'非视频作品，不计播放统计':!Number.isFinite(v.createdAt)?'发布时间缺失':v.createdAt>end?'晚于统计截止':!inRange?(byCount?'不在最近N条内':'早于统计范围'):!exact?'播放量缺失或为缩略值':'计入统计';
-    return {id:v.id,url:v.url,publishedAt:Number.isFinite(v.createdAt)?new Date(v.createdAt).toISOString():null,datePrecision:v.datePrecision||'time',views:v.views??null,likes:v.likes??null,comments:v.comments??null,shares:v.shares??null,engagementRate:engagementRate(v),pinned:!!v.pinned,included:inRange&&exact&&v.statEligible!==false,reason,source:v.source||'unknown',observedAt:v.observedAt?new Date(v.observedAt).toISOString():null};
+    return {id:v.id,url:v.url,publishedAt:Number.isFinite(v.createdAt)?new Date(v.createdAt).toISOString():null,datePrecision:v.datePrecision||'time',views:v.views??null,likes:v.likes??null,comments:v.comments??null,shares:v.shares??null,engagementRate:engagementRate(v,row.platform||sourcePlatform(config)),pinned:!!v.pinned,included:inRange&&exact&&v.statEligible!==false,reason,source:v.source||'unknown',observedAt:v.observedAt?new Date(v.observedAt).toISOString():null};
   }).sort((a,b)=>(b.publishedAt||'').localeCompare(a.publishedAt||'')||a.id.localeCompare(b.id));
   const stats=statistics(unique,config,end),included=posts.filter(p=>p.included),sum=included.reduce((n,p)=>n+p.views,0);
   return {handle:row.handle,mode:byCount?'videos':'days',label:statsLabel(config),requestedCount:byCount?config.statsCount:null,days:byCount?null:config.statsDays,start:new Date(start).toISOString(),end:new Date(end).toISOString(),rangeComplete:statsComplete(row,config,end),count:stats.count,validCount:included.length,sum,average:stats.average,median:stats.median,missing:stats.missing,unknownDates:stats.unknownDates,engagement:engagementAudit(row,config,end),formula:byCount?'同一视频ID去重；按发布时间倒序选最近N条（包含视频和图文）；置顶按实际时间排序；缺失播放数不以更旧视频补位':'同一视频 ID 去重；发布时间在起止时间内；按原始播放数计算；范围内置顶视频照常计入',posts};
