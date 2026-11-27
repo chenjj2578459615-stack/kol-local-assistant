@@ -222,7 +222,7 @@ function renderTable(){
     const th=node('th');
     if(c.key==='engagementRateMax'){
       const platform=displayedPlatform(),formula=platform==='youtube'?'（点赞数＋评论数）÷播放量 × 100%':'（点赞数＋评论数＋转发数）÷播放量 × 100%';
-      const message=`${formula}；按当前统计范围逐条计算后，取单条最大值。${platform==='youtube'?'YouTube 不公开单条视频转发数，因此只使用点赞数和评论数。':''}`;
+      const message=`${formula}；按当前统计范围逐条计算后，取单条最大值。${platform==='youtube'?'YouTube 不公开单条视频转发数，因此只使用点赞数和评论数；页面若以缩写显示互动数，就按该公开显示数计算。':''}`;
       const label=node('span',c.label),help=node('span',undefined,'field-help'),trigger=node('button','?','field-help-trigger');
       const tooltipId=`engagement-help-${platform}`;trigger.type='button';trigger.setAttribute('aria-label','互动率计算说明');help.append(trigger);th.append(label,help);attachFieldTooltip(trigger,message,tooltipId);
     }else th.textContent=c.label;
