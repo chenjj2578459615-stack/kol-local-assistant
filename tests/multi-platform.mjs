@@ -7,7 +7,8 @@ const f=await regularChrome('multi-platform'),results=[],errors=[],requests=[],n
 f.app.on('pageerror',e=>errors.push(e.message));f.app.on('dialog',d=>d.accept());
 const channel='UCAAAAAAAAAAAAAAAAAAAAAA';
 const dataFor=(kind,n,days,views,title='fitness workout')=>({id:`${kind}${String(n).padStart(10,'0')}`,days,views,title,kind:kind==='v'?'videos':'shorts'});
-const regular=[dataFor('v',1,2,100),dataFor('v',2,40,900),dataFor('v',3,41,900)];
+const membersOnly=dataFor('v',7,1.5,null);
+const regular=[membersOnly,dataFor('v',1,2,100),dataFor('v',2,40,900),dataFor('v',3,41,900)];
 const shorts=[dataFor('s',1,1,300),dataFor('s',2,40,900),dataFor('s',3,41,900)];
 const laterV=[dataFor('v',4,100,500,'APPLE #fitness'),dataFor('v',5,190,900),dataFor('v',6,191,900)];
 const laterS=[dataFor('s',4,190,900),dataFor('s',5,191,900)];
@@ -25,6 +26,12 @@ await f.ctx.route('https://www.youtube.com/**',async r=>{
  if(url.pathname==='/youtubei/v1/browse'){
   const token=r.request().postDataJSON().continuation;
   await r.fulfill({json:{onResponseReceivedActions:[{appendContinuationItemsAction:{continuationItems:grid(token==='v2'?laterV:laterS,'').contents}}]}});return;
+ }
+ if(url.pathname==='/youtubei/v1/next'){
+  assert.equal(r.request().postDataJSON().continuation,'public-regular-comments');
+  await r.fulfill({json:{onResponseReceivedEndpoints:[{reloadContinuationItemsCommand:{
+   targetId:'comments-section',continuationItems:[{commentsHeaderRenderer:{countText:{runs:[{text:'0'},{text:' Comments'}]}}}]
+  }}]}});return;
  }
  if(url.pathname==='/watch'){
   const v=all.find(v=>v.id===url.searchParams.get('v'));assert.ok(v);
@@ -45,6 +52,20 @@ await f.ctx.route('https://www.youtube.com/**',async r=>{
     header:{engagementPanelTitleHeaderRenderer:{contextualInfo:{simpleText:String(comments)}}}
    }}]
   };
+  if(v===membersOnly){
+   delete player.videoDetails.viewCount;
+   player.playabilityStatus={status:'UNPLAYABLE',errorScreen:{playerLegacyDesktopYpcOfferRenderer:{offerId:'sponsors_only_video'}}};
+  }
+  if(v.id==='v0000000001'){
+   initial.engagementPanels[0].engagementPanelSectionListRenderer.header={};
+   initial.responseContext={serviceTrackingParams:[{service:'CSI',params:[{key:'cver',value:'2.20261130.09.00'}]}]};
+   initial.contents.twoColumnWatchNextResults.results.results.contents.push({itemSectionRenderer:{
+    targetId:'comments-section',contents:[{continuationItemRenderer:{continuationEndpoint:{
+     commandMetadata:{webCommandMetadata:{apiUrl:'/youtubei/v1/next'}},
+     continuationCommand:{token:'public-regular-comments'}
+    }}}]
+   }});
+  }
   await r.fulfill({contentType:'text/html',body:`<meta itemprop="datePublished" content="${timestamp}"><script>var ytInitialPlayerResponse=${JSON.stringify(player)};</script><script>var ytInitialData=${JSON.stringify(initial)};</script>`});return;
  }
  if(url.pathname.startsWith('/@wrong/')){await r.fulfill({contentType:'text/html',body:channelHTML('another',url.pathname.endsWith('/shorts')?'shorts':'videos')});return;}
@@ -97,8 +118,10 @@ try{
  await f.app.locator('#start').click();let s=await f.wait(s=>s.run.status==='finished',35000);
  assert.equal(s.rows[0].status,'complete');assert.equal(s.rows[0].result.average,200);assert.equal(s.rows[0].preview.count,2);
  assert.equal(s.rows[0].result.engagementRateMax,.3);assert.equal(s.rows[0].videos.find(v=>v.id===shorts[0].id).shares,null);
+ assert.equal(s.rows[0].videos.find(v=>v.id==='v0000000001').comments,0);
+ assert.equal(s.rows[0].videos.find(v=>v.id===membersOnly.id).statEligible,false);
  assert.equal(s.rows[1].status,'partial');assert.match(s.rows[1].note,/不一致/);assert.equal(s.rows[1].result.average,'');
- assert.equal(requests.some(u=>u.includes('/youtubei/')),false);
+ assert.equal(requests.some(u=>u.startsWith('/youtubei/v1/browse')),false);
  const firstId=s.rows[0].id,batchId=s.batch.id;
  await f.wait(s=>s.rows[0].tiktokFollowers===184900&&s.rows[0].instagramFollowers===12000);
  assert.equal(s.rows[0].tiktok,'https://www.tiktok.com/@linked');

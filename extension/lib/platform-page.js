@@ -1,7 +1,7 @@
 // Runs in the authorized platform page. Uses that page's ordinary requests;
 // never exports cookies, bypasses verification, signs requests or searches names.
 (() => {
-  const VERSION=6;
+  const VERSION=7;
   if(globalThis.KOLMultiReader?.version===VERSION)return;
   const yt=globalThis.KOLYouTube;
   const text=v=>typeof v==='string'?v:v?.simpleText||v?.content||v?.runs?.map(r=>r.text).join('')||'';
@@ -19,7 +19,7 @@
   async function request(url,options={}){
     const target=new URL(url,location.origin);
     if(target.origin!==location.origin)fail('binding_mismatch','拒绝跨站点读取。');
-    let response;try{response=await fetch(target,{credentials:'include',headers:{Accept:'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'},...options,signal:AbortSignal.timeout(16000)});}catch{fail('network_error','平台请求超时或网络中断，请稍后重读。');}
+    let response;try{response=await fetch(target,{credentials:'include',headers:{Accept:'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'},signal:AbortSignal.timeout(16000),...options});}catch{fail('network_error','平台请求超时或网络中断，请稍后重读。');}
     const body=await response.text();gate(body,response.url||target.href,response.status);
     if(!body.trim())fail('empty_response','平台返回空内容，未确认读取范围。');
     return {body,url:response.url||target.href};
@@ -88,6 +88,34 @@
     const continuations=visit(root,o=>o.continuationItemRenderer).map(o=>o.continuationItemRenderer.continuationEndpoint?.continuationCommand?.token).filter(Boolean);
     return {entries:[...new Map(entries.map(v=>[v.id,v])).values()],cursor:continuations.at(-1)||''};
   }
+  async function ytDeferredComments(initialData){
+    const contents=initialData?.contents?.twoColumnWatchNextResults?.results?.results?.contents;
+    const section=contents?.find(item=>item.itemSectionRenderer?.targetId==='comments-section')?.itemSectionRenderer;
+    const endpoint=section?.contents?.find(item=>item.continuationItemRenderer)?.continuationItemRenderer?.continuationEndpoint;
+    const continuation=endpoint?.continuationCommand?.token;
+    const clientVersion=initialData?.responseContext?.serviceTrackingParams?.find(item=>item.service==='CSI')
+      ?.params?.find(item=>item.key==='cver')?.value;
+    if(!continuation||!clientVersion||endpoint.commandMetadata?.webCommandMetadata?.apiUrl!=='/youtubei/v1/next')return null;
+    try{
+      const data=await json('/youtubei/v1/next?prettyPrint=false',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({context:{client:{clientName:'WEB',clientVersion,hl:'en'}},continuation}),
+        signal:AbortSignal.timeout(5500)
+      });
+      const actions=[...(data.onResponseReceivedEndpoints||[]),...(data.onResponseReceivedActions||[])];
+      for(const action of actions){
+        const update=action.reloadContinuationItemsCommand||action.appendContinuationItemsAction;
+        if(update?.targetId!=='comments-section')continue;
+        const header=update.continuationItems?.find(item=>item.commentsHeaderRenderer)?.commentsHeaderRenderer;
+        const count=yt.metricCount(header?.countText);
+        if(count!==null)return count;
+      }
+    }catch{
+      // Comment loading is separate from playback. Keep a missing count unknown.
+    }
+    return null;
+  }
   async function ytDetails(entry,profile,job){
     const r=await request(`${entry.url}&hl=en`),doc=documentData(r.body);
     const player=assignment(r.body,'ytInitialPlayerResponse'),v=player?.videoDetails,m=player?.microformat?.playerMicroformatRenderer;
@@ -97,13 +125,22 @@
     if(v.isLiveContent||m?.liveBroadcastDetails)return null;
     const date=metadata(doc,'datePublished')||metadata(doc,'uploadDate')||m?.publishDate||m?.uploadDate;
     const timestamp=date?Date.parse(date):NaN;
+    const base={
+      id:entry.id,handle:job.handle,url:entry.url,createdAt:Number.isFinite(timestamp)?timestamp:null,
+      datePrecision:/T\d/.test(date||'')?'time':'day',kind:entry.kind,source:'native',observedAt:Date.now()
+    };
+    const membershipOffer=player.playabilityStatus?.errorScreen?.playerLegacyDesktopYpcOfferRenderer;
+    if(membershipOffer?.offerId==='sponsors_only_video'){
+      return {...base,views:null,statEligible:false,statExclusion:'members_only'};
+    }
     const description=String(v.shortDescription||entry.title||'');
     const thumbnailUrl=v.thumbnail?.thumbnails?.at(-1)?.url||`https://i.ytimg.com/vi/${entry.id}/hqdefault.jpg`;
-    const {likes,comments:publicComments}=yt.videoEngagement(yt.initialData(doc));
-    const comments=publicComments??(v.isCommentsDisabled===true?0:null);
+    const initialData=yt.initialData(doc);
+    const {likes,comments:publicComments}=yt.videoEngagement(initialData);
+    const comments=publicComments??(v.isCommentsDisabled===true?0:await ytDeferredComments(initialData));
     // YouTube does not publish a per-video share count; its rate uses the
     // public likes and comments only, as defined for this platform.
-    return {id:entry.id,handle:job.handle,url:entry.url,description,hashtags:[...description.matchAll(/#([\p{L}\p{N}_]+)/gu)].map(m=>m[1]),thumbnailUrl,createdAt:Number.isFinite(timestamp)?timestamp:null,datePrecision:/T\d/.test(date||'')?'time':'day',views:count(v.viewCount),likes,comments,shares:null,approxViews:false,pinned:false,kind:entry.kind,source:'native',observedAt:Date.now()};
+    return {...base,description,hashtags:[...description.matchAll(/#([\p{L}\p{N}_]+)/gu)].map(m=>m[1]),thumbnailUrl,views:count(v.viewCount),likes,comments,shares:null,approxViews:false,pinned:false};
   }
   async function mapConcurrent(items,fn,concurrency=3){
     const out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(items.length,concurrency)},async()=>{while(i<items.length){const n=i++;out[n]=await fn(items[n]);}}));return out;

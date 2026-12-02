@@ -153,7 +153,7 @@ export function statisticsAudit(row,config,now=Date.now()){
   const posts=unique.map(v=>{
     const inRange=selected.has(v.id);
     const exact=Number.isFinite(v.views)&&v.views>=0&&!v.approxViews;
-    const reason=v.statEligible===false?'非视频作品，不计播放统计':!Number.isFinite(v.createdAt)?'发布时间缺失':v.createdAt>end?'晚于统计截止':!inRange?(byCount?'不在最近N条内':'早于统计范围'):!exact?'播放量缺失或为缩略值':'计入统计';
+    const reason=v.statExclusion==='members_only'?'会员专享，不计入公开视频统计':v.statEligible===false?'非视频作品，不计播放统计':!Number.isFinite(v.createdAt)?'发布时间缺失':v.createdAt>end?'晚于统计截止':!inRange?(byCount?'不在最近N条内':'早于统计范围'):!exact?'播放量缺失或为缩略值':'计入统计';
     return {id:v.id,url:v.url,publishedAt:Number.isFinite(v.createdAt)?new Date(v.createdAt).toISOString():null,datePrecision:v.datePrecision||'time',views:v.views??null,likes:v.likes??null,comments:v.comments??null,shares:v.shares??null,engagementRate:engagementRate(v,row.platform||sourcePlatform(config)),pinned:!!v.pinned,included:inRange&&exact&&v.statEligible!==false,reason,source:v.source||'unknown',observedAt:v.observedAt?new Date(v.observedAt).toISOString():null};
   }).sort((a,b)=>(b.publishedAt||'').localeCompare(a.publishedAt||'')||a.id.localeCompare(b.id));
   const stats=statistics(unique,config,end),included=posts.filter(p=>p.included),sum=included.reduce((n,p)=>n+p.views,0);
