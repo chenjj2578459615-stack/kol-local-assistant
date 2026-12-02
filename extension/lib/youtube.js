@@ -43,7 +43,7 @@
     const watch=data?.contents?.twoColumnWatchNextResults;
     if(!watch)return {likes:null,comments:null};
     function collect(root,predicate,depth=0,result=[]){
-      if(!root||typeof root!=='object'||depth>24)return;
+      if(!root||typeof root!=='object'||depth>24)return result;
       if(predicate(root))result.push(root);
       for(const value of Object.values(root))if(value&&typeof value==='object')collect(value,predicate,depth+1,result);
       return result;
@@ -51,25 +51,39 @@
     const primary=collect(watch.results?.results?.contents||[],node=>node.videoPrimaryInfoRenderer);
     let likes=null;
     for(const item of primary){
-      const segments=collect(item.videoPrimaryInfoRenderer.videoActions||{},node=>node.segmentedLikeDislikeButtonRenderer).map(node=>node.segmentedLikeDislikeButtonRenderer);
-      for(const segment of segments){
-        const button=collect(segment.likeButton||{},node=>node.toggleButtonRenderer)[0]?.toggleButtonRenderer;
-        const candidates=[button?.defaultText?.accessibility?.accessibilityData?.label,button?.defaultText?.accessibilityData?.label,button?.defaultText?.simpleText,button?.defaultText?.runs?.map(run=>run.text).join('')];
+      const segments=collect(item.videoPrimaryInfoRenderer.videoActions,node=>
+        node.segmentedLikeDislikeButtonViewModel||node.segmentedLikeDislikeButtonRenderer
+      );
+      for(const {segmentedLikeDislikeButtonViewModel:modern,segmentedLikeDislikeButtonRenderer:legacy} of segments){
+        const toggle=modern?.likeButtonViewModel?.likeButtonViewModel?.toggleButtonViewModel;
+        const button=(toggle?.toggleButtonViewModel??toggle)?.defaultButtonViewModel?.buttonViewModel;
+        // YouTube often gives the exact count in the default button's accessible text.
+        // The toggled button's title can show the count after the viewer clicks Like.
+        const exact=button?.accessibilityText?.match(/\balong with ([\d,]+) other (?:people|person)\b/i)?.[1];
+        const legacyText=collect(legacy?.likeButton,node=>node.toggleButtonRenderer)[0]?.toggleButtonRenderer?.defaultText;
+        const candidates=[
+          exact,button?.title,legacyText?.accessibility?.accessibilityData?.label,
+          legacyText?.accessibilityData?.label,legacyText
+        ];
         likes=candidates.map(metricCount).find(value=>value!==null)??null;
         if(likes!==null)break;
       }
       if(likes!==null)break;
     }
-    const commentSources=[
-      ...collect(data?.engagementPanels||watch.engagementPanels||[],node=>node.engagementPanelTitleHeaderRenderer).map(node=>node.engagementPanelTitleHeaderRenderer),
-      ...collect(watch.results?.results?.contents||[],node=>node.commentsEntryPointHeaderRenderer).map(node=>node.commentsEntryPointHeaderRenderer)
+    const panels=collect(data.engagementPanels??watch.engagementPanels,node=>node.engagementPanelSectionListRenderer)
+      .map(node=>node.engagementPanelSectionListRenderer);
+    const commentPanels=panels
+      .filter(panel=>panel.targetId==='engagement-panel-comments-section'||
+        /^comments?$/i.test(text(panel.header?.engagementPanelTitleHeaderRenderer?.title).trim()))
+      .map(panel=>panel.header?.engagementPanelTitleHeaderRenderer);
+    const headers=collect(watch.results?.results?.contents,node=>node.commentsEntryPointHeaderRenderer||node.commentsHeaderRenderer);
+    const commentCandidates=[
+      ...commentPanels.map(header=>header?.contextualInfo),
+      ...headers.flatMap(({commentsEntryPointHeaderRenderer:entry,commentsHeaderRenderer:header})=>
+        [entry?.commentCount,entry?.contextualInfo,header?.countText]
+      )
     ];
-    let comments=null;
-    for(const source of commentSources){
-      const candidates=[source.contextualInfo,source.commentCount,source.title,source.accessibility];
-      comments=candidates.map(metricCount).find(value=>value!==null)??null;
-      if(comments!==null)break;
-    }
+    const comments=commentCandidates.map(metricCount).find(value=>value!==null)??null;
     return {likes,comments};
   }
   function subscribers(value, labelled = true) {

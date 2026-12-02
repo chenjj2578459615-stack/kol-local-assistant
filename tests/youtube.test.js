@@ -21,11 +21,32 @@ test('YouTube extracts public like and comment counts from the watch page withou
         {segmentedLikeDislikeButtonRenderer:{likeButton:{toggleButtonRenderer:{defaultText:{accessibility:{accessibilityData:{label:'1.2K likes'}},simpleText:'1.2K'}}}}}
       ]}}}}
     ]}}}},
-    engagementPanels:[{engagementPanelSectionListRenderer:{header:{engagementPanelTitleHeaderRenderer:{contextualInfo:{runs:[{text:'345 comments'}]}}}}}]
+    engagementPanels:[{engagementPanelSectionListRenderer:{
+      targetId:'engagement-panel-comments-section',
+      header:{engagementPanelTitleHeaderRenderer:{contextualInfo:{runs:[{text:'345 comments'}]}}}
+    }}]
   };
   assert.deepEqual(yt.videoEngagement(data),{likes:1200,comments:345});
   assert.deepEqual(yt.videoEngagement({contents:{twoColumnWatchNextResults:{results:{results:{contents:[]}},engagementPanels:[]}}}),{likes:null,comments:null});
   assert.equal(yt.metricCount('1.2 million likes'),1200000);assert.equal(yt.metricCount('0 likes'),0);
+});
+test('YouTube uses the current watch page’s default like count and only its comments panel',()=>{
+  const button={title:'12K',accessibilityText:'like this video along with 12,318 other people'};
+  const toggle={defaultButtonViewModel:{buttonViewModel:button},toggledButtonViewModel:{buttonViewModel:{title:'12319'}}};
+  const likeButtonViewModel={toggleButtonViewModel:{toggleButtonViewModel:toggle}};
+  const menu={topLevelButtons:[{segmentedLikeDislikeButtonViewModel:{likeButtonViewModel:{likeButtonViewModel}}}]};
+  const watch={results:{results:{contents:[{videoPrimaryInfoRenderer:{videoActions:{menuRenderer:menu}}}]}}};
+  const panel=(targetId,value)=>({engagementPanelSectionListRenderer:{
+    targetId,header:{engagementPanelTitleHeaderRenderer:{contextualInfo:{runs:[{text:value}]}}}
+  }});
+  const unrelated=panel('engagement-panel-chapters','8');
+  const comments=panel('engagement-panel-comments-section','418');
+  const data={contents:{twoColumnWatchNextResults:watch},engagementPanels:[unrelated,comments]};
+  assert.deepEqual(yt.videoEngagement(data),{likes:12318,comments:418});
+  button.accessibilityText='Like this video';
+  assert.deepEqual(yt.videoEngagement(data),{likes:12000,comments:418});
+  button.title='Like';
+  assert.deepEqual(yt.videoEngagement({...data,engagementPanels:[unrelated]}),{likes:null,comments:null});
 });
 test('YouTube Max engagement uses likes plus comments and ignores the unpublished share count',()=>{
   const end=Date.parse('2026-11-26T04:00:00Z'),day=86400000;

@@ -31,13 +31,19 @@ await f.ctx.route('https://www.youtube.com/**',async r=>{
   const timestamp=new Date(now-v.days*day).toISOString();
   const [likes,comments]=v.id.endsWith('0000000001')?(v.kind==='videos'?[20,5]:[60,30]):[10,2];
   const player={videoDetails:{videoId:v.id,channelId:channel,viewCount:String(v.views),shortDescription:v.title},microformat:{playerMicroformatRenderer:{publishDate:timestamp}}};
+  const buttonViewModel={title:String(likes),accessibilityText:'like this video along with '+likes+' other people'};
+  const toggleButtonViewModel={defaultButtonViewModel:{buttonViewModel}};
+  const likeButtonViewModel={toggleButtonViewModel:{toggleButtonViewModel}};
   const initial={
    contents:{twoColumnWatchNextResults:{results:{results:{contents:[
     {videoPrimaryInfoRenderer:{videoActions:{menuRenderer:{topLevelButtons:[
-     {segmentedLikeDislikeButtonRenderer:{likeButton:{toggleButtonRenderer:{defaultText:{simpleText:`${likes} likes`}}}}}
+     {segmentedLikeDislikeButtonViewModel:{likeButtonViewModel:{likeButtonViewModel}}}
     ]}}}}
    ]}}}},
-   engagementPanels:[{engagementPanelSectionListRenderer:{header:{engagementPanelTitleHeaderRenderer:{contextualInfo:{simpleText:`${comments} comments`}}}}}]
+   engagementPanels:[{engagementPanelSectionListRenderer:{
+    targetId:'engagement-panel-comments-section',
+    header:{engagementPanelTitleHeaderRenderer:{contextualInfo:{simpleText:String(comments)}}}
+   }}]
   };
   await r.fulfill({contentType:'text/html',body:`<meta itemprop="datePublished" content="${timestamp}"><script>var ytInitialPlayerResponse=${JSON.stringify(player)};</script><script>var ytInitialData=${JSON.stringify(initial)};</script>`});return;
  }
