@@ -37,7 +37,7 @@ await f.ctx.route('https://www.youtube.com/**',async r=>{
   const v=all.find(v=>v.id===url.searchParams.get('v'));assert.ok(v);
   const timestamp=new Date(now-v.days*day).toISOString();
   const [likes,comments]=v.id.endsWith('0000000001')?(v.kind==='videos'?[20,5]:[60,30]):[10,2];
-  const player={videoDetails:{videoId:v.id,channelId:channel,viewCount:String(v.views),shortDescription:v.title},microformat:{playerMicroformatRenderer:{publishDate:timestamp}}};
+  const player={videoDetails:{videoId:v.id,channelId:channel,viewCount:String(v.views),title:'Here is what I learned after trying those exercises at home',shortDescription:v.title},microformat:{playerMicroformatRenderer:{publishDate:timestamp}}};
   const buttonViewModel={title:String(likes),accessibilityText:'like this video along with '+likes+' other people'};
   const toggleButtonViewModel={defaultButtonViewModel:{buttonViewModel}};
   const likeButtonViewModel={toggleButtonViewModel:{toggleButtonViewModel}};
@@ -85,7 +85,8 @@ await f.ctx.route('https://www.instagram.com/**',async r=>{
   await r.fulfill({json:{items:next?[igItem(6,100,{caption:'APPLE fitness'}),igItem(7,190),igItem(8,191)]:[igItem(1,1),igItem(2,2),igItem(3,1,{photo:true}),igItem(4,40),igItem(5,41)],more_available:!next,next_max_id:next?undefined:'p2'}});return;
  }
  if(url.pathname==='/embedded/'){
-  const items=[igItem(1,1),igItem(2,2)].map(item=>({...item,user:{username:'embedded'}}));
+  const captions=['Hoy voy a probar esta base de maquillaje para ver cómo se siente en mi piel.','Qué emoción poder compartir estos productos de maquillaje con ustedes.'];
+  const items=[igItem(1,1,{caption:captions[0]}),igItem(2,2,{caption:captions[1]})].map(item=>({...item,user:{username:'embedded'}}));
   const user={pk:'1002',id:'opaque-web-id',username:'embedded',full_name:'Embedded profile',biography:'Fitness',follower_count:5000,polaris_ordered_timeline_connection:{edges:items.map(node=>({node})),page_info:{has_next_page:false,end_cursor:''}}};
   await r.fulfill({contentType:'text/html',body:`<meta property="og:title" content="Embedded profile"><script type="application/json">${JSON.stringify({require:[['ScheduledServerJS',{__bbox:{result:{data:{xig_user_by_username:user}}}}]]})}</script>`});return;
  }
@@ -117,6 +118,7 @@ try{
  await f.app.locator('#open-table-import').click();await f.app.locator('#batch').fill('https://www.youtube.com/@creator\nhttps://www.youtube.com/@wrong');await f.app.locator('#confirm-import').click();
  await f.app.locator('#start').click();let s=await f.wait(s=>s.run.status==='finished',35000);
  assert.equal(s.rows[0].status,'complete');assert.equal(s.rows[0].result.average,200);assert.equal(s.rows[0].preview.count,2);
+ assert.equal(s.rows[0].result.language,'英语');
  assert.equal(s.rows[0].result.engagementRateMax,.3);assert.equal(s.rows[0].videos.find(v=>v.id===shorts[0].id).shares,null);
  assert.equal(s.rows[0].videos.find(v=>v.id==='v0000000001').comments,0);
  assert.equal(s.rows[0].videos.find(v=>v.id===membersOnly.id).statEligible,false);
@@ -159,6 +161,7 @@ try{
  s=await f.wait(s=>s.run.status==='finished');
  assert.equal(s.rows[0].status,'complete');assert.equal(s.rows[0].result.average,200);assert.equal(s.rows[0].preview.count,2);assert.equal(s.rows[0].videos.length,8);
  assert.equal(s.rows[1].status,'complete');assert.equal(s.rows[1].profile.name,'Embedded profile');assert.equal(s.rows[1].result.average,200);
+ assert.equal(s.rows[1].result.language,'西班牙语');
  assert.equal(requests.some(u=>u.includes('web_profile_info')&&u.includes('embedded')),false);
  assert.equal(s.rows[0].result.instagramUrl,'https://www.instagram.com/creator/');
  assert.equal(s.rows[0].result.tiktokUrl,'');assert.equal(s.rows[0].result.youtubeUrl,'');
@@ -180,7 +183,10 @@ try{
  results.push('Optional AI sends selected-range text plus resized public thumbnails as image parts, validates image provenance and count, rejects fabricated gender quotes, never exposes the key in GET or batch snapshots; provider 503 leaves completed platform stats usable. The connection test sends an actual image-capable fixture HTTP request.');
  await f.send('AI_SAVE',{config:{enabled:false,endpoint:'https://model.example.test/v1',model:'fixture'}});
  const countBefore=aiRequests;
+ await f.send('EDIT',{id:s.rows[0].id,key:'language',value:'葡萄牙语'});
  await f.send('RETRY',{id:s.rows[0].id});s=await f.wait(s=>s.run.status==='finished');assert.equal(s.rows.length,1);assert.equal(s.rows[0].id===igId,false);assert.equal(aiRequests,countBefore);
+ assert.equal(s.rows[0].result.language,'葡萄牙语');
+ assert.equal((await f.send('HISTORY_GET',{id:s.batch.id})).rows[0].result.language,'葡萄牙语');
  const retryBatch=s.batch.id;
  denyIG=true;await f.send('RETRY',{id:s.rows[0].id});s=await f.wait(s=>s.run.status==='blocked');assert.match(s.notice,/登录/);assert.equal(s.batch.id,retryBatch);
  denyIG=false;await f.send('START');s=await f.wait(s=>s.run.status==='finished');assert.equal(s.rows[0].status,'complete');assert.equal(s.rows[0].result.average,200);

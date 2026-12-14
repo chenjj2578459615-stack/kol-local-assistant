@@ -3,6 +3,7 @@ import {batchKey,batchPersistence} from './lib/batches.js';
 import {sourcePlatform,normalizeCreator,creatorKey,discoverAccounts,fieldsFor} from './lib/platforms.js';
 import {mergePlatformVideos,updatePlatformCoverage} from './lib/multi-state.js';
 import {validateAIConfig,validateAIKey,aiEvidence,requestAI,prepareAIImages} from './lib/ai.js';
+import {detectCreatorLanguage} from './lib/language.js';
 import './lib/page-data.js';
 import {UpdateController} from './lib/update-controller.js';
 import {CHECK_INTERVAL} from './lib/github-updates.js';
@@ -26,7 +27,11 @@ const ready=(async()=>{
   state.connections.youtube??={kind:'not_granted',message:'需要读取 YouTube 订阅数时再连接。'};
   const knownColumns=new Set(FIELDS.map(f=>f.key)),seenColumns=new Set();
   state.columns=(state.columns||[]).filter(c=>knownColumns.has(c.key)&&!seenColumns.has(c.key)&&seenColumns.add(c.key));
-  for(const f of FIELDS)if(!seenColumns.has(f.key)){const anchor=f.key==='engagementRateMax'?'average':f.key==='youtubeSubscribers'?'instagramFollowers':null,after=state.columns.findIndex(c=>c.key===anchor);state.columns.splice(anchor&&after>=0?after+1:state.columns.length,0,{...f,visible:true});}
+  const columnAnchors={engagementRateMax:'average',youtubeSubscribers:'instagramFollowers',language:'types'};
+  for(const f of FIELDS)if(!seenColumns.has(f.key)){
+    const after=state.columns.findIndex(c=>c.key===columnAnchors[f.key]);
+    state.columns.splice(after>=0?after+1:state.columns.length,0,{...f,visible:true});
+  }
   if(!state.columns.some(c=>c.visible))state.columns[0].visible=true;
   state.instagramQueue??=[];
   state.youtubeQueue??=[];
@@ -361,6 +366,7 @@ async function finish(row,complete,note){
     row.outcome={kind:stats.count?'complete':'empty_range',at:Date.now(),latestVideoAt:latestVideoAt||null};
     note+=stats.count?` 实际计入 ${stats.count} 条${state.config.statsMode==='videos'&&stats.count<state.config.statsCount?'（公开作品不足设定条数）':''}。`:` ${statsLabel(state.config)}内没有公开视频，播放统计不适用。${latestVideoAt?`最近读取到的公开视频发布于 ${new Date(latestVideoAt).toLocaleDateString('zh-CN')}。`:''}`;
   }
+  if(!Object.hasOwn(row.overrides||{},'language'))row.detectedLanguage=await detectCreatorLanguage(row).catch(()=>'');
   row.result=resultFor(row,state.config,state.run.now);
   row.status=complete?'complete':'partial';row.note=note;
   state.run.index=null;state.run.token=null;
@@ -617,8 +623,13 @@ async function readMultiPage(){
       const current=activeRow();
       if(!reply.ok){
         if(reply.data?.profile?.handle?.toLowerCase()===current.handle.toLowerCase()){current.profile={...current.profile,...reply.data.profile};current.result=resultFor(current,state.config,current.capturedAt);}
+        const at=Date.now();
+        if(current.platform==='instagram'){
+          current.diagnostic={mode:'multi-api',platform:current.platform,pages:current.paging?.pages??0,visibility:'background',at,failure:{stage:reply.stage||'后台读取',kind:reply.kind}};
+        }
         if(['login_required','challenge','permission'].includes(reply.kind)){await pause(reply.error,'blocked');return;}
-        current.outcome={kind:reply.kind,at:Date.now()};await finish(current,false,reply.error);return;
+        const note=reply.kind==='network_error'&&reply.stage?`Instagram ${reply.stage}读取失败。 ${reply.error}`:reply.error;
+        current.outcome={kind:reply.kind,at};await finish(current,false,note);return;
       }
       const data=reply.data;
       if(!data?.profile||data.profile.handle&&data.profile.handle.toLowerCase()!==current.handle.toLowerCase()){await finish(current,false,'平台返回了其他账号资料，未采用该数据。');return;}
@@ -839,7 +850,7 @@ async function dispatch(m,sender){
       if(state.instagramPending?.rowId===row.id)state.instagramPending=null;
       const now=Date.now();state.flow='results';
       state.run={status:'idle',now,index:null,tabId:null,token:null,forceFresh:true,batchIds:[row.id],retryRowId:row.id};
-      Object.assign(row,{status:'queued',note:'正在原批次重新读取此达人。',capturedAt:now,videos:[],profile:{},preview:null,paging:null,direct:null,reader:null,aiResult:null,aiStatus:null,access:null,outcome:null,diagnostic:null,dataErrorAt:null,exhausted:false});
+      Object.assign(row,{status:'queued',note:'正在原批次重新读取此达人。',capturedAt:now,videos:[],profile:{},detectedLanguage:'',preview:null,paging:null,direct:null,reader:null,aiResult:null,aiStatus:null,access:null,outcome:null,diagnostic:null,dataErrorAt:null,exhausted:false});
       row.result=resultFor(row,state.config,now);await save();await start();return state;
     }
     case 'CLEAR':

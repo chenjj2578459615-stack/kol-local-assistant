@@ -364,7 +364,14 @@ action($('clear'),()=>nextBatch());
 action($('reuse-history'),()=>nextBatch(historyView.id));
 for(const id of ['return-current','history-current'])$(id).addEventListener('click',goCurrent);
 action($('copy'),async()=>{const shown=resultState();if(shown.rows.some(r=>r.status!=='complete')&&!confirm('有未完成或需检查的达人。继续复制？已完成的播放统计会保留，未完成的字段留空。'))return;const columns=outputColumns(shown);await navigator.clipboard.writeText(toTSV(shown.rows.map(r=>r.result),columns,$('with-header').checked));toast(`已复制 ${shown.rows.length} 行，可直接粘贴到表格。`);});
-$('columns-open').addEventListener('click',()=>{columnDraft=structuredClone(selectColumns(state.columns,FIELDS,primary()));renderColumns();showDialog('columns-dialog');});
+function openColumns(){
+  if(!state)return;
+  columnDraft=structuredClone(selectColumns(state.columns,FIELDS,primary()));
+  renderColumns();
+  showDialog('columns-dialog');
+}
+$('workbench-columns-open').addEventListener('click',openColumns);
+$('columns-open').addEventListener('click',openColumns);
 action($('save-columns'),async()=>{if(!columnDraft.some(c=>c.visible))throw new Error('请至少保留一列。');await send('COLUMNS',{columns:columnDraft});$('columns-dialog').close();});
 for(const item of document.querySelectorAll('[data-platform]'))item.querySelector('[data-role="action"]').addEventListener('click',()=>void connectPlatform(item.dataset.platform));
 window.addEventListener('focus',queueConnectionCheck);

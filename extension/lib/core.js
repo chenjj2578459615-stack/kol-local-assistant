@@ -8,7 +8,7 @@ export const FIELDS = [
   ['median', '中位播放数'], ['average', '平均播放数'], ['engagementRateMax', '互动率（Max）'], ['tier', '量级'],
   ['tiktokUrl','TikTok 主页 URL'], ['tiktokFollowers','TikTok 粉丝量'],
   ['instagramUrl','Instagram 主页 URL'], ['instagramFollowers', 'Instagram 粉丝量'],
-  ['youtubeUrl','YouTube 频道 URL'], ['youtubeSubscribers', 'YouTube 订阅数'], ['types', '达人类型']
+  ['youtubeUrl','YouTube 频道 URL'], ['youtubeSubscribers', 'YouTube 订阅数'], ['types', '达人类型'], ['language', '语言']
 ].map(([key, label]) => ({key, label}));
 export const DAY = 86400000;
 export function normalizeStatsConfig(config={}){
@@ -278,7 +278,7 @@ export function resultFor(row, config, now) {
   const categorySamples=sampleSelection(row.videos||[],config,now).samples;
   const platform=row.platform||sourcePlatform(config),accounts=discoverAccounts(p);
   const out={url:row.url,contact:row.contact,handle:`@${row.handle}`,gender:p.gender||'',name:p.name||'',followers:p.followers??'',median:valid?stats.median??'':'',average:valid?stats.average??'':'',tier:tier(p.followers),instagramFollowers:row.instagramFollowers??'',youtubeSubscribers:row.youtubeSubscribers??'',types:classify(categorySamples,p.bio),brandLinks:rangeComplete(row,180,now)&&!stats.unknownDates?Object.entries(links).filter(([,urls])=>urls.length).map(([brand,urls])=>`${brand}: ${urls.join(' | ')}`).join('\n'):''};
-  const result={...out,...row.overrides};
+  const result={...out,language:row.detectedLanguage||'',...row.overrides};
   Object.assign(result,{
     tiktokUrl:platform==='tiktok'?row.url:row.tiktok||accounts.tiktok||'',tiktokFollowers:platform==='tiktok'?out.followers:row.tiktokFollowers??'',
     instagramUrl:platform==='instagram'?row.url:row.instagram?`https://www.instagram.com/${row.instagram}/`:accounts.instagram||'',
