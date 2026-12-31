@@ -626,6 +626,7 @@ async function readMultiPage(){
         const at=Date.now();
         if(current.platform==='instagram'){
           current.diagnostic={mode:'multi-api',platform:current.platform,pages:current.paging?.pages??0,visibility:'background',at,failure:{stage:reply.stage||'后台读取',kind:reply.kind}};
+          if(reply.workUrl)current.diagnostic.failure.workUrl=reply.workUrl;
         }
         if(['login_required','challenge','permission'].includes(reply.kind)){await pause(reply.error,'blocked');return;}
         const note=reply.kind==='network_error'&&reply.stage?`Instagram ${reply.stage}读取失败。 ${reply.error}`:reply.error;

@@ -27,6 +27,20 @@ dialog{border:0;border-radius:26px;background:white;padding:0;width:min(680px,ca
 
 .button>svg,.text-button>svg{width:16px;height:16px;flex-shrink:0}.entry-tools .text-button{display:inline-flex;align-items:center;gap:6px}
 
+.platform-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 12px;
+}
+.platform-home:hover h3 { text-decoration: underline; }
+.platform-home:hover .platform-logo { background: #eaeaec; }
+@media (min-width: 981px) {
+  .compact .platform-home { gap: 8px; }
+}
+
 .columns-entry {
   display: flex;
   align-items: center;

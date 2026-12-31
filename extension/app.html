@@ -33,9 +33,39 @@
           <div class="settings-grid"><div><label for="brands">品牌关键词 <span class="muted">选填</span></label><input id="brands" placeholder="例如 apple, samsung"></div><div class="stats-settings"><label id="stats-setting-label" for="stats-unit">播放量统计范围</label><div class="stats-range-input"><label class="visually-hidden" for="stats-days">统计天数</label><input id="stats-days" type="number" min="1" max="3650" step="1" value="30"><label class="visually-hidden" for="stats-count">统计视频条数</label><input id="stats-count" type="number" min="1" step="1" value="5" hidden><select id="stats-unit" aria-label="统计单位"><option value="days">天</option><option value="videos">条视频</option></select></div><div id="stats-presets" class="stats-presets" role="group" aria-label="快捷填入统计范围"><button type="button" data-stats-preset="videos:5">最近5条</button><button type="button" data-stats-preset="videos:10">最近10条</button><button type="button" data-stats-preset="days:14">最近14天</button><button type="button" data-stats-preset="days:30">最近30天</button></div></div></div>
         </section>
         <section class="card side-card"><div class="side-heading"><h2>连接平台</h2></div>
-          <div class="platform compact" data-platform="tiktok"><div class="platform-heading"><div class="platform-logo" aria-hidden="true"><img src="assets/tiktok.svg" alt="" width="25" height="25"></div><h3>TikTok</h3><span id="side-tt-state" data-role="state" class="badge">未授权</span></div><p id="side-connection" data-role="message" class="platform-message" aria-live="polite">允许访问并登录后，即可读取达人公开数据。</p><div class="platform-bottom"><span data-role="checked" class="checked-at"></span><button id="side-tt-action" data-role="action" class="button secondary small" type="button">授权连接</button></div></div>
-          <div class="platform compact" data-platform="instagram"><div class="platform-heading"><div class="platform-logo instagram-logo" aria-hidden="true"><img src="assets/instagram.svg" alt="" width="25" height="25"></div><h3>Instagram <span class="muted">选填</span></h3><span id="side-ig-state" data-role="state" class="badge">未授权</span></div><p data-role="message" class="platform-message" aria-live="polite">需要读取粉丝量时再连接。</p><div class="platform-bottom"><span data-role="checked" class="checked-at"></span><button id="side-ig-action" data-role="action" class="button secondary small" type="button">授权连接</button></div></div>
-          <div class="platform compact" data-platform="youtube"><div class="platform-heading"><div class="platform-logo youtube-logo" aria-hidden="true"><img src="assets/youtube.svg" alt="" width="25" height="25"></div><h3>YouTube <span class="muted">选填</span></h3><span id="side-yt-state" data-role="state" class="badge">未授权</span></div><p data-role="message" class="platform-message" aria-live="polite">需要读取订阅数时再连接。</p><div class="platform-bottom"><span data-role="checked" class="checked-at"></span><button id="side-yt-action" data-role="action" class="button secondary small" type="button">授权连接</button></div></div>
+          <div class="platform compact" data-platform="tiktok">
+            <div class="platform-heading">
+              <a class="platform-home" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer" aria-label="打开 TikTok 官网（新标签页）">
+                <span class="platform-logo"><img src="assets/tiktok.svg" alt="" width="25" height="25"></span>
+                <h3>TikTok</h3>
+              </a>
+              <span id="side-tt-state" data-role="state" class="badge">未授权</span>
+            </div>
+            <p id="side-connection" data-role="message" class="platform-message" aria-live="polite">允许访问并登录后，即可读取达人公开数据。</p>
+            <div class="platform-bottom"><span data-role="checked" class="checked-at"></span><button id="side-tt-action" data-role="action" class="button secondary small" type="button">授权连接</button></div>
+          </div>
+          <div class="platform compact" data-platform="instagram">
+            <div class="platform-heading">
+              <a class="platform-home" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer" aria-label="打开 Instagram 官网（新标签页）">
+                <span class="platform-logo instagram-logo"><img src="assets/instagram.svg" alt="" width="25" height="25"></span>
+                <h3>Instagram <span class="muted">选填</span></h3>
+              </a>
+              <span id="side-ig-state" data-role="state" class="badge">未授权</span>
+            </div>
+            <p data-role="message" class="platform-message" aria-live="polite">需要读取粉丝量时再连接。</p>
+            <div class="platform-bottom"><span data-role="checked" class="checked-at"></span><button id="side-ig-action" data-role="action" class="button secondary small" type="button">授权连接</button></div>
+          </div>
+          <div class="platform compact" data-platform="youtube">
+            <div class="platform-heading">
+              <a class="platform-home" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" aria-label="打开 YouTube 官网（新标签页）">
+                <span class="platform-logo youtube-logo"><img src="assets/youtube.svg" alt="" width="25" height="25"></span>
+                <h3>YouTube <span class="muted">选填</span></h3>
+              </a>
+              <span id="side-yt-state" data-role="state" class="badge">未授权</span>
+            </div>
+            <p data-role="message" class="platform-message" aria-live="polite">需要读取订阅数时再连接。</p>
+            <div class="platform-bottom"><span data-role="checked" class="checked-at"></span><button id="side-yt-action" data-role="action" class="button secondary small" type="button">授权连接</button></div>
+          </div>
         </section>
         <button id="workbench-columns-open" class="card columns-entry" type="button" aria-haspopup="dialog" aria-controls="columns-dialog">
           <svg class="columns-entry-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.75" y="5.25" width="16.5" height="13.5" rx="2.5" stroke="currentColor" stroke-width="1.55"/><path d="M4.5 9.75h15M9 9.75v8.5m6-8.5v8.5" stroke="currentColor" stroke-width="1.55"/></svg>

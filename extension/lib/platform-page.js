@@ -1,7 +1,7 @@
 // Runs in the authorized platform page. Uses that page's ordinary requests;
 // never exports cookies, bypasses verification, signs requests or searches names.
 (() => {
-  const VERSION=9;
+  const VERSION=10;
   if(globalThis.KOLMultiReader?.version===VERSION)return;
   const yt=globalThis.KOLYouTube;
   const text=v=>typeof v==='string'?v:v?.simpleText||v?.content||v?.runs?.map(r=>r.text).join('')||'';
@@ -191,16 +191,35 @@
     if(!chunk.length&&!current.cursor)current.done=true;
     return {profile:{...profile,handle:job.handle},videos,reader:paging,lane};
   }
-  function igVideo(item,job){
-    const n=item.node||item,owner=n.user?.username||n.owner?.username;
-    if(owner&&owner.toLowerCase()!==job.handle.toLowerCase())fail('binding_mismatch','Instagram 作品作者与输入账号不一致。');
+  function igAccountId(account){
+    const value=account?.pk??account?.id;
+    if(typeof value==='number'&&!Number.isSafeInteger(value))return '';
+    return /^\d+$/.test(String(value??''))?String(value):'';
+  }
+  function igCoauthors(item){
+    return Array.isArray(item.coauthor_producers)?item.coauthor_producers:[];
+  }
+  function igAccountMatches(account,job,userId){
+    const id=igAccountId(account);
+    if(id&&userId)return id===userId;
+    return typeof account?.username==='string'&&account.username.toLowerCase()===job.handle.toLowerCase();
+  }
+  function igVideo(item,job,userId){
+    const n=item.node||item;
     const code=n.code||n.shortcode,id=String(n.pk||n.id||'').split('_')[0];
     if(!/^[\w-]+$/.test(code||'')||!/^\d+$/.test(id))fail('invalid_response','Instagram 作品缺少有效标识。');
     const caption=typeof n.caption==='string'?n.caption:n.caption?.text||n.edge_media_to_caption?.edges?.[0]?.node?.text||'';
     const video=n.media_type===2||n.is_video===true||n.__typename==='GraphVideo';
+    const url=`https://www.instagram.com/${video?'reel':'p'}/${code}/`;
+    const owner=(n.user?.username||igAccountId(n.user))?n.user:n.owner;
+    if((owner?.username||igAccountId(owner))&&!igAccountMatches(owner,job,userId)&&
+      !igCoauthors(n).some(account=>igAccountMatches(account,job,userId))){
+      job.failedWorkUrl=url;
+      fail('binding_mismatch','Instagram 作品作者与输入账号不一致。');
+    }
     const timestamp=Number(n.taken_at||n.taken_at_timestamp);
     const thumbnailUrl=n.image_versions2?.candidates?.[0]?.url||n.display_url||n.thumbnail_src||'';
-    return {id,handle:job.handle,url:`https://www.instagram.com/${video?'reel':'p'}/${code}/`,description:caption,hashtags:[...caption.matchAll(/#([\p{L}\p{N}_]+)/gu)].map(m=>m[1]),thumbnailUrl,createdAt:timestamp>0?timestamp*1000:null,views:video?count(n.play_count??n.video_play_count??n.video_view_count??n.view_count):null,likes:count(n.like_count??n.edge_media_preview_like?.count),comments:count(n.comment_count??n.edge_media_to_comment?.count??n.edge_media_to_parent_comment?.count),shares:count(n.share_count??n.reshare_count),statEligible:video,approxViews:false,pinned:!!n.is_pinned||!!n.is_pinned_for_users?.length||!!n.timeline_pinned_user_ids?.length,source:'native',observedAt:Date.now()};
+    return {id,handle:job.handle,url,description:caption,hashtags:[...caption.matchAll(/#([\p{L}\p{N}_]+)/gu)].map(m=>m[1]),thumbnailUrl,createdAt:timestamp>0?timestamp*1000:null,views:video?count(n.play_count??n.video_play_count??n.video_view_count??n.view_count):null,likes:count(n.like_count??n.edge_media_preview_like?.count),comments:count(n.comment_count??n.edge_media_to_comment?.count??n.edge_media_to_parent_comment?.count),shares:count(n.share_count??n.reshare_count),statEligible:video,approxViews:false,pinned:!!n.is_pinned||!!n.is_pinned_for_users?.length||!!n.timeline_pinned_user_ids?.length,source:'native',observedAt:Date.now()};
   }
   function embeddedIG(html){
     const doc=documentData(html),roots=[];
@@ -235,12 +254,13 @@
       const data=await json(`/api/v1/media/${id}/info/`,{headers:{'X-IG-App-ID':'936619743392459'}});
       const detail=data.items?.find(n=>String(n.pk||n.id||'').split('_')[0]===id&&n.code===code);
       if(!detail)fail('video_unavailable','Instagram 作品详情未返回对应作品，未采用其他视频的数据。');
-      return {...node,...detail};
+      return {...node,...detail,coauthor_producers:[...igCoauthors(node),...igCoauthors(detail)]};
     }
     const response=await request(`/p/${code}/`),embedded=embeddedIG(response.body);
     const candidates=embedded.roots.flatMap(root=>visit(root,o=>(o.code===code||o.shortcode===code)&&(o.media_type||o.__typename==='GraphVideo'||o.__typename==='GraphImage')));
     if(!candidates.length)fail('video_unavailable','Instagram 作品详情未返回对应数据，保留已读取部分，请检查登录或验证。');
-    return candidates.find(o=>Number(o.taken_at||o.taken_at_timestamp)>0)||candidates[0];
+    const detail=candidates.find(o=>Number(o.taken_at||o.taken_at_timestamp)>0)||candidates[0];
+    return {...detail,coauthor_producers:[...igCoauthors(node),...igCoauthors(detail)]};
   }
   let igWebSession;
   async function igQuery(docId,variables){
@@ -341,7 +361,7 @@
     if(more&&(!cursor||cursor===reader.cursor))fail('repeated_cursor','Instagram 分页游标缺失或重复，读取未完成。');
     reader={...reader,cursor,done:more===false,turns:(reader.turns||0)+1};
     job.readStage='作品校验';
-    return {profile,videos:items.map(item=>igVideo(item,job)),reader,lane:'feed'};
+    return {profile,videos:items.map(item=>igVideo(item,job,reader.userId)),reader,lane:'feed'};
   }
   async function tiktokProfile(job){
     const r=await request(job.url),doc=documentData(r.body);let data;
@@ -359,7 +379,7 @@
       if(job.platform==='youtube'&&job.profileOnly){const first=await channelPage(job,'videos');data={profile:first.profile,videos:[]};}
       else data=await ({youtube,instagram,tiktok:tiktokProfile})[job.platform](job);
       return {ok:true,data};
-    }catch(error){return {ok:false,kind:error.kind||'request_error',error:error.message||'读取失败，已有结果已保留。',stage:job.readStage,data:job.readProfile?{profile:job.readProfile}:undefined};}
+    }catch(error){return {ok:false,kind:error.kind||'request_error',error:error.message||'读取失败，已有结果已保留。',stage:job.readStage,workUrl:job.failedWorkUrl,data:job.readProfile?{profile:job.readProfile}:undefined};}
   }
   globalThis.KOLMultiReader={version:VERSION,read};
 })();
